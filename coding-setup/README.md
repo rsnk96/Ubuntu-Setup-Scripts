@@ -122,11 +122,12 @@ The console also reads local usage for tools already on the disk (Codex `~/.code
 | `check.sh` fails the T3 loopback test | `desktop-settings.json` still says `network-accessible`. Quit T3, run `./install.sh t3`, start T3. |
 | Serve refuses on first start | HTTPS is not enabled for the tailnet. Enable it from the admin URL, then restart T3. |
 | A login callback fails | The PKCE verifier died with that process. Start a new `./install.sh login claude`, never reuse the URL. |
+| `400 Claude Code 2.1.x does not support this model; version 2.1.y or newer is required`, even though `claude --version` is newer | CLIProxy rewrites the User-Agent to the Claude Code version baked into its binary (`claude-cli/2.1.280` in 8.0.13), so a new model can outgrow it. Run `./install.sh proxy` to pick up a release that claims a newer version. `strings ~/.local/bin/cli-proxy-api \| grep -o 'claude-cli/[0-9.]*'` shows what it sends. The running service keeps the old binary until it restarts; if `install.sh` stops before its own restart, run `systemctl --user restart cli-proxy-api`. |
 | T3: `Claude Agent SDK query failed` / session not found | The transcript is under `~/.claude-cliproxy` and this login has no `CLAUDE_CONFIG_DIR`. Run `./install.sh claude`, log out and back in, then retry the thread. |
 
 ## Upgrading the proxy
 
-Run `./install.sh proxy`. It installs the newest release when the installed one differs. Read the v8 config notes before moving past 8.x, then run `npm test` in `cliproxy-console/` after any management-API change. `~/.cli-proxy-api` stays in place, so the logins survive the binary swap.
+Run `./install.sh proxy`. It installs the newest release when the installed one differs. Upgrade whenever a new Claude model is rejected with a "version … or newer is required" error: the proxy, not your local `claude`, decides which Claude Code version Anthropic sees. Read the v8 config notes before moving past 8.x, then run `npm test` in `cliproxy-console/` after any management-API change. `~/.cli-proxy-api` stays in place, so the logins survive the binary swap.
 
 ## Uninstall
 
