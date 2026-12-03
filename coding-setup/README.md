@@ -95,9 +95,9 @@ The repo directory is where the console runs from, through the symlink. If you m
 ```text
 other device -- Tailscale HTTPS :443 --> T3 on this machine, 127.0.0.1:3773
 login session CLAUDE_CONFIG_DIR --> ~/.claude-cliproxy
-T3 Claude provider --> ~/.claude-cliproxy --> 127.0.0.1:8317 CLIProxy
+T3 Claude provider --> ~/.claude-cliproxy --> 127.0.0.1:8787 console bridge --> 127.0.0.1:8317 CLIProxy
 CLIProxy --> one sticky Claude OAuth account, failover on 429
-console :8787 --> CLIProxy management API, loopback only
+console :8787 --> CLIProxy management API, loopback only (bridges reset headers and quota windows to T3)
 ```
 
 - `CLAUDE_CONFIG_DIR` is exported for the whole login, including a T3 that the updater restarts by executing its own binary. `providers.claudeAgent.homePath` does not feed that lookup. The drop-in is read at login, so a machine that just ran `install.sh` still needs a log out and back in. The same variable is what a terminal `claude` sees, so that command uses the isolated home too.

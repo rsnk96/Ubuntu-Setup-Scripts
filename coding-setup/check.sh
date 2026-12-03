@@ -97,7 +97,12 @@ if [ -f "$PROXY_CONFIG" ]; then
 else
   fail "proxy config missing"
 fi
-[ "$(json_get "$HOME/.claude-cliproxy/settings.json" env.ANTHROPIC_BASE_URL)" = "http://127.0.0.1:8317" ] && pass "Claude home points at the proxy" || fail "Claude home does not point at the proxy"
+claude_base_url="$(json_get "$HOME/.claude-cliproxy/settings.json" env.ANTHROPIC_BASE_URL)"
+if [ "$claude_base_url" = "http://127.0.0.1:8317" ] || [ "$claude_base_url" = "http://127.0.0.1:8787" ]; then
+  pass "Claude home points at the proxy"
+else
+  fail "Claude home does not point at the proxy"
+fi
 session_env="$HOME/.config/environment.d/claude-cliproxy.conf"
 if [ -f "$session_env" ] && grep -qx "CLAUDE_CONFIG_DIR=$HOME/.claude-cliproxy" "$session_env"; then
   pass "session CLAUDE_CONFIG_DIR points at the isolated Claude home"
@@ -110,7 +115,9 @@ if [ "$live_claude_home" = "$HOME/.claude-cliproxy" ]; then
 else
   warn "this login does not export CLAUDE_CONFIG_DIR yet; log out and back in"
 fi
-[ "$(json_get "$T3_USERDATA/settings.json" providers.claudeAgent.homePath)" = "$HOME/.claude-cliproxy" ] && pass "T3 uses the Claude home" || fail "T3 settings do not point at $HOME/.claude-cliproxy"
+claude_home="$(json_get "$T3_USERDATA/settings.json" providers.claudeAgent.homePath 2>/dev/null)"
+[ "$claude_home" = "$HOME/.claude-cliproxy" ] || claude_home="$(json_get "$T3_USERDATA/settings.json" providerInstances.claudeAgent.config.homePath 2>/dev/null)"
+[ "$claude_home" = "$HOME/.claude-cliproxy" ] && pass "T3 uses the Claude home" || fail "T3 settings do not point at $HOME/.claude-cliproxy"
 [ "$(json_get "$T3_USERDATA/desktop-settings.json" tailscaleServeEnabled)" = true ] && pass "T3 Tailscale Serve enabled" || fail "T3 tailscaleServeEnabled is not true"
 
 echo "-- tailscale"

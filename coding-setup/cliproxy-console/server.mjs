@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { readFile, mkdir, writeFile, chmod } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
@@ -26,6 +26,11 @@ import {
   windowsFromCategories,
   windowsFromUsage,
 } from "./lib/normalize.mjs";
+import {
+  enrichUsageResponse,
+  getEarliestPoolReset,
+  injectRateLimitHeaders,
+} from "./lib/bridge.mjs";
 import {
   summarizeCodex,
   summarizeCursorEdits,
@@ -604,11 +609,123 @@ async function handleStatic(req, res, url) {
   }
 }
 
+async function handleManagementProxy(req, res, url) {
+  const settings = await loadSettings();
+  if (!settings?.baseUrl) {
+    return send(res, 502, { error: "CLIProxy not connected." });
+  }
+
+  const isApiCall = url.pathname.endsWith("/api-call");
+  if (isApiCall && req.method === "POST") {
+    const body = await readBody(req);
+    let called;
+    try {
+      called = await mgmt(settings, url.pathname, {
+        method: "POST",
+        body,
+      });
+    } catch (error) {
+      return send(res, error.status || 502, { error: error.message });
+    }
+
+    const upstream = called.json || {};
+    if (upstream.status_code === 200 && upstream.body && body.url?.includes("/oauth/usage")) {
+      try {
+        const api = await detectApi(settings);
+        const files = filesFromList(api.listed.json);
+        upstream.body = enrichUsageResponse(upstream.body, files, body.auth_index);
+      } catch {
+        // preserve upstream unmodified on error
+      }
+    }
+    return send(res, 200, upstream);
+  }
+
+  const target = new URL(url.pathname + url.search, settings.baseUrl);
+  const headers = { ...req.headers, host: target.host };
+  if (!headers.authorization && settings.managementKey) {
+    headers.authorization = `Bearer ${settings.managementKey}`;
+  }
+
+  const proxyReq = httpRequest(
+    target,
+    {
+      method: req.method,
+      headers,
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on("error", (err) => {
+    send(res, 502, { error: `Proxy error: ${err.message}` });
+  });
+
+  req.pipe(proxyReq);
+}
+
+async function handleMessagesProxy(req, res, url) {
+  const settings = await loadSettings();
+  if (!settings?.baseUrl) {
+    return send(res, 502, { error: "CLIProxy not connected." });
+  }
+
+  const target = new URL(url.pathname + url.search, settings.baseUrl);
+  const headers = { ...req.headers, host: target.host };
+  if (!headers.authorization && settings.clientApiKey) {
+    headers.authorization = `Bearer ${settings.clientApiKey}`;
+  }
+
+  const proxyReq = httpRequest(
+    target,
+    {
+      method: req.method,
+      headers,
+    },
+    async (proxyRes) => {
+      if (proxyRes.statusCode === 429) {
+        try {
+          const api = await detectApi(settings);
+          const files = filesFromList(api.listed.json);
+          const resetInfo = getEarliestPoolReset(files);
+          const enrichedHeaders = injectRateLimitHeaders(proxyRes.headers, resetInfo);
+          res.writeHead(429, enrichedHeaders);
+          proxyRes.pipe(res);
+          return;
+        } catch {
+          // fallback to piping unmodified
+        }
+      }
+
+      res.writeHead(proxyRes.statusCode, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on("error", (err) => {
+    send(res, 502, { error: `Proxy error: ${err.message}` });
+  });
+
+  req.pipe(proxyReq);
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
   try {
-    if (url.pathname.startsWith("/api/")) await handleApi(req, res, url);
-    else await handleStatic(req, res, url);
+    if (url.pathname.startsWith("/api/")) {
+      await handleApi(req, res, url);
+    } else if (
+      url.pathname.startsWith("/v0/management/") ||
+      url.pathname.startsWith("/v8/management/")
+    ) {
+      await handleManagementProxy(req, res, url);
+    } else if (url.pathname.startsWith("/v1/")) {
+      await handleMessagesProxy(req, res, url);
+    } else {
+      await handleStatic(req, res, url);
+    }
   } catch (error) {
     send(res, 500, { error: error.message || "server error" });
   }

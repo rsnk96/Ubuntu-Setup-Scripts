@@ -13,7 +13,7 @@
     "cliproxy-local": {
       "kind": "cliproxy",
       "label": "Local CLIProxy",
-      "url": "http://127.0.0.1:8317",
+      "url": "http://127.0.0.1:8787",
       "managementKey": "REPLACE_WITH_MANAGEMENT_KEY",
       "enabled": true
     }
