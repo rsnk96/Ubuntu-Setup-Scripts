@@ -42,7 +42,8 @@ else
 fi
 if ! is_ci; then
   execute sudo apt-get install xrdp -y
-  execute sudo apt-get install xclip xsel -y # this is used for the copying tmux buffer to clipboard buffer
+  # Copying the tmux buffer to the clipboard uses wl-copy on Wayland and xclip/xsel on X11 or XWayland
+  execute sudo apt-get install wl-clipboard xclip xsel -y
 fi
 
 # Set up byobu config
@@ -112,10 +113,6 @@ cat ~/.zshrc >>"$tmp_zshrc"
   echo 'export PATH="$HOME/.local/bin:$PATH"'
 } >>"$tmp_zshrc"
 mv "$tmp_zshrc" ~/.zshrc
-
-# Now create shortcuts
-execute sudo apt-get install run-one xbindkeys wmctrl xdotool -y
-cp ./config_files/xbindkeysrc ~/.xbindkeysrc
 
 # Now download and install bat
 execute sudo apt-get install bat -y
@@ -257,17 +254,8 @@ else
   sudo fc-cache -fv
 fi
 
-# Force GDM to use Xorg (X11) instead of Wayland (skip in CI - no display manager)
 if ! is_ci; then
-  if [[ -f /etc/gdm3/custom.conf ]]; then
-    sudo sed -i 's/^#WaylandEnable=true/WaylandEnable=false/' /etc/gdm3/custom.conf
-    # If the line does not exist in that form, ensure it is present:
-    # Also check if gdm3 is the default display manager
-    if ! grep -q '^WaylandEnable=' /etc/gdm3/custom.conf && [[ $(dpkg-query -W -f='${Status}' gdm3 2>/dev/null | grep -c "ok installed") -eq 1 ]]; then
-      echo 'WaylandEnable=false' | sudo tee -a /etc/gdm3/custom.conf
-    fi
-  fi
-  spatialPrint "The script has finished. Please Reboot, you will be switching to X11"
+  spatialPrint "The script has finished. Please Reboot"
 else
   spatialPrint "The script has finished."
 fi

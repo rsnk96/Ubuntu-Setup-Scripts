@@ -20,7 +20,7 @@ The agent workstation (CLIProxy, the quota console, T3 Code, and Tailscale) is a
 
 ## After the scripts
 
-Log out and back in once both scripts finish. Reboot instead if an Nvidia driver was installed. That login is what picks up zsh as your shell, X11 instead of Wayland, the `docker` group, and the `input` group xhisper needs for its virtual keyboard.
+Log out and back in once both scripts finish. Reboot instead if an Nvidia driver was installed. That login is what picks up zsh as your shell, the `docker` group, and the `input` group xhisper needs for its virtual keyboard.
 
 * **xhisper.** Transcription and auto-edit call Groq, and neither works until a key is exported from `~/.zshrc`. The auto-edit model to set is OpenAI's open-weight 120B:
 
@@ -44,12 +44,23 @@ Log out and back in once both scripts finish. Reboot instead if an Nvidia driver
 
 * **intel-turbo.** `intel-turbo off` holds the cores at their base clocks until the next reboot. `intel-turbo on` restores boost.
 
+* **Screenshots on GNOME Wayland.** `2-GenSoftware.sh` binds Flameshot to `Print` and `Super+Shift+S` and clears GNOME's built-in `Print` binding. Flameshot captures through the screenshot portal, which makes the Shell flash the screen and play a shutter sound. A sound theme (`~/.local/share/sounds/__custom`) mutes only that sound. A small extension (`config_files/screenshot-noflash@local`) forces the flash off. The Shell only discovers new extensions at login, so the flash goes away after the log out above. Settings go through `dconf`, because the `gsettings` that Anaconda puts first on `PATH` writes to a keyfile that GNOME never reads. To undo:
+
+  ```sh
+  dconf reset /org/gnome/desktop/sound/theme-name
+  dconf reset /org/gnome/shell/keybindings/show-screenshot-ui
+  gnome-extensions disable screenshot-noflash@local
+  rm -r ~/.local/share/sounds/__custom ~/.local/share/gnome-shell/extensions/screenshot-noflash@local
+  ```
+
+  Then delete the two `Flameshot` entries under Settings → Keyboard → Custom Shortcuts.
+
 ## Major Alterations
 * Default python will be changed to Anaconda (Miniconda), with the latest Python 3. Anaconda Python will be installed in `/opt/anaconda3/` so that it is accessible by multiple users
 * Default shell is changed to Zsh with Zim framework, instead of bash. Why zsh? Because it simply has a much better autocomplete. And why zim? Because it's much faster than Oh My Zsh and Prezto
 * Docker and Docker Compose will be installed, along with Nvidia Container Toolkit if an Nvidia GPU is detected
 * Neovim will be installed with LazyVim configuration for a modern editor experience
-* Display manager will be configured to use X11 (Xorg) instead of Wayland for better compatibility
+* The desktop stays on Wayland, Ubuntu's default, and nothing forces GDM onto Xorg. Global shortcuts (`Super+E` for the file manager, `Print` and `Super+Shift+S` for Flameshot) are set through `dconf`, not `xbindkeys`, so `xbindkeys`, `xdotool` and `wmctrl` are no longer installed. Workspaces switch with GNOME's own `Ctrl+Alt+Left/Right`, not the old `Ctrl+Super+Left/Right`. tmux copies through `wl-copy`, with `xclip` as the fallback outside Wayland
 
 ## Aliases that are added
 * `maxvol` : Will set your volume to 150%

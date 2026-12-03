@@ -1,0 +1,7 @@
+{
+  "uuid": "screenshot-noflash@local",
+  "name": "Screenshot No Flash",
+  "description": "Forces flash=false on org.gnome.Shell.Screenshot calls (portal, Flameshot, etc.).",
+  "shell-version": ["46", "47", "48", "49", "50"],
+  "version": 1
+}

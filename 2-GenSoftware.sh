@@ -124,7 +124,8 @@ if ! is_ci; then
   # Flameshot - screenshot tool with annotation
   execute sudo apt install flameshot -y
 
-  # GNOME/Wayland support: native Wayland mode, portal permission, and Super+Shift+S
+  # GNOME/Wayland support: native Wayland mode, portal permission, Print and Super+Shift+S,
+  # and no shutter flash or sound on capture
   if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && [[ "${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
     mkdir -p "$HOME/.local/share/applications"
     if [[ -f /usr/share/applications/org.flameshot.Flameshot.desktop ]]; then
@@ -138,11 +139,13 @@ if ! is_ci; then
       dbus-send --session --print-reply=literal --dest=org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore.SetPermission string:'screenshot' boolean:true string:'screenshot' string:'org.flameshot.Flameshot' array:string:'yes' >/dev/null 2>&1 || true
     fi
 
-    # Add a GNOME custom shortcut: Super+Shift+S -> Flameshot
+    # Add GNOME custom shortcuts: Super+Shift+S and Print -> Flameshot, Super+E -> file manager. Print's built-in
+    # binding (the GNOME screenshot UI, which flashes and plays a sound) is cleared so the
+    # two don't collide. Everything goes through dconf: once Anaconda is first on PATH,
+    # its gsettings has no dconf module and writes to a keyfile that GNOME never reads.
     if command -v dconf >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
       python3 - <<'PYINNER'
 import re
-import shutil
 import subprocess
 
 
@@ -154,41 +157,74 @@ def run(cmd):
         return "", 127
 
 
-if not shutil.which("dconf"):
-    raise SystemExit(0)
-
-list_path = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
+list_path = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
 base = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
+command = "'sh -c -- \"QT_QPA_PLATFORM=wayland flameshot gui\"'"
 
-out, rc = run(["dconf", "read", list_path])
-current = out if out else "[]"
-paths = re.findall(r"'([^']+)'", current)
 
-target = None
-for p in paths:
-    name, _ = run(["dconf", "read", p + "/name"])
-    command, _ = run(["dconf", "read", p + "/command"])
-    if "Flameshot" in name or "flameshot" in command:
-        target = p
-        break
+def ensure_shortcut(name, binding):
+    out, _ = run(["dconf", "read", list_path])
+    paths = re.findall(r"'([^']+)'", out or "[]")
 
-if target is None:
-    used = set()
+    target = None
     for p in paths:
-        match = re.search(r"/custom(\d+)/$", p)
-        if match:
-            used.add(int(match.group(1)))
-    index = 0
-    while index in used:
-        index += 1
-    target = f"{base}/custom{index}/"
-    paths.append(target)
-    body = "[" + ", ".join(f"'{p}'" for p in paths) + "]"
-    run(["dconf", "write", list_path, body])
+        existing, _ = run(["dconf", "read", p + "binding"])
+        if existing == f"'{binding}'":
+            target = p
+            break
 
-run(["dconf", "write", target + "/name", "'Flameshot'"])
-run(["dconf", "write", target + "/command", "'sh -c -- \"QT_QPA_PLATFORM=wayland flameshot gui\"'"])
-run(["dconf", "write", target + "/binding", "'<Super><Shift>s'"])
+    if target is None:
+        used = set()
+        for p in paths:
+            match = re.search(r"/custom(\d+)/$", p)
+            if match:
+                used.add(int(match.group(1)))
+        index = 0
+        while index in used:
+            index += 1
+        target = f"{base}/custom{index}/"
+        paths.append(target)
+        run(["dconf", "write", list_path, "[" + ", ".join(f"'{p}'" for p in paths) + "]"])
+
+    run(["dconf", "write", target + "name", f"'{name}'"])
+    run(["dconf", "write", target + "command", command])
+    run(["dconf", "write", target + "binding", f"'{binding}'"])
+
+
+ensure_shortcut("Flameshot", "<Super><Shift>s")
+ensure_shortcut("Flameshot (Print)", "Print")
+run(["dconf", "write", "/org/gnome/shell/keybindings/show-screenshot-ui", "@as []"])
+run(["dconf", "write", "/org/gnome/settings-daemon/plugins/media-keys/home", "['<Super>e']"])
+PYINNER
+
+      # Silence the shutter sound. GNOME plays screen-capture.oga from the sound theme on every
+      # portal screenshot. A theme with a screen-capture.disabled marker mutes only that event
+      # and inherits Yaru for the rest.
+      sound_theme="$HOME/.local/share/sounds/__custom"
+      mkdir -p "$sound_theme/stereo"
+      touch "$sound_theme/screen-capture.disabled" "$sound_theme/stereo/screen-capture.disabled"
+      printf '[Sound Theme]\nName=__custom\nInherits=Yaru,freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n' > "$sound_theme/index.theme"
+      touch "$HOME/.local/share/sounds"
+      dconf write /org/gnome/desktop/sound/theme-name "'__custom'"
+
+      # Drop the shutter flash. The portal calls org.gnome.Shell.Screenshot with flash=true and
+      # the Shell has no setting for it, so a tiny extension forces it to false. Shell only
+      # discovers new extensions at login, so enable it in dconf rather than gnome-extensions.
+      # Ubuntu's own extensions come from the session mode, not this key, so appending is safe.
+      ext_dir="$HOME/.local/share/gnome-shell/extensions/screenshot-noflash@local"
+      mkdir -p "$ext_dir"
+      cp ./config_files/screenshot-noflash@local/metadata.json ./config_files/screenshot-noflash@local/extension.js "$ext_dir/"
+      python3 - <<'PYINNER'
+import re
+import subprocess
+
+uuid = "screenshot-noflash@local"
+key = "/org/gnome/shell/enabled-extensions"
+out = subprocess.run(["dconf", "read", key], capture_output=True, text=True).stdout.strip()
+uuids = re.findall(r"'([^']+)'", out)
+if uuid not in uuids:
+    uuids.append(uuid)
+    subprocess.run(["dconf", "write", key, "[" + ", ".join(f"'{u}'" for u in uuids) + "]"])
 PYINNER
     fi
   fi

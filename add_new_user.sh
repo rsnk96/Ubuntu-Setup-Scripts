@@ -22,7 +22,7 @@ sudo usermod -aG docker "$USERNAME"
 # Copy the configuration files
 USER_HOMEDIR=$(getent passwd "$USERNAME" | cut -d: -f6)
 sudo mkdir -p "$USER_HOMEDIR/.config"
-sudo cp ~/.zshrc ~/.xbindkeysrc "$USER_HOMEDIR"
+sudo cp ~/.zshrc "$USER_HOMEDIR"
 sudo cp /opt/.zsh/bash_aliases "$USER_HOMEDIR/.bash_aliases"
 sudo cp -r ~/.config/nvim/ "$USER_HOMEDIR/.config"
 
