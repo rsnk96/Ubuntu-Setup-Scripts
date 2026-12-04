@@ -55,12 +55,29 @@ Log out and back in once both scripts finish. Reboot instead if an Nvidia driver
 
   Then delete the two `Flameshot` entries under Settings → Keyboard → Custom Shortcuts.
 
+* **Screen recording.** GNOME's built-in recorder replaces Kazam, which only works on X11. `Ctrl+Shift+Alt+R` starts and stops it, and recordings land in `~/Videos/Screencasts`. Nothing to install.
+
+* **Remote desktop.** GNOME Remote Desktop replaces xrdp, which needs an Xorg session. `2-GenSoftware.sh` generates a TLS certificate, enables RDP with input control and starts the user service. It shares your logged-in session on port 3389, or the next free port if something holds it. It refuses every client until you pick a password:
+
+  ```sh
+  grdctl rdp set-credentials <username> <password>
+  ```
+
+  Then connect to `<this machine's address>:3389` from any RDP client, such as Remmina or Windows App. These credentials are separate from your login password.
+
+* **Coming from an older run of these scripts.** Kazam, `xbindkeys` and xrdp were installed before. Remove them with:
+
+  ```sh
+  sudo systemctl disable --now xrdp xrdp-sesman
+  sudo apt purge kazam xbindkeys xrdp xorgxrdp
+  ```
+
 ## Major Alterations
 * Default python will be changed to Anaconda (Miniconda), with the latest Python 3. Anaconda Python will be installed in `/opt/anaconda3/` so that it is accessible by multiple users
 * Default shell is changed to Zsh with Zim framework, instead of bash. Why zsh? Because it simply has a much better autocomplete. And why zim? Because it's much faster than Oh My Zsh and Prezto
 * Docker and Docker Compose will be installed, along with Nvidia Container Toolkit if an Nvidia GPU is detected
 * Neovim will be installed with LazyVim configuration for a modern editor experience
-* The desktop stays on Wayland, Ubuntu's default, and nothing forces GDM onto Xorg. Global shortcuts (`Super+E` for the file manager, `Print` and `Super+Shift+S` for Flameshot) are set through `dconf`, not `xbindkeys`, so `xbindkeys`, `xdotool` and `wmctrl` are no longer installed. Workspaces switch with GNOME's own `Ctrl+Alt+Left/Right`, not the old `Ctrl+Super+Left/Right`. tmux copies through `wl-copy`, with `xclip` as the fallback outside Wayland
+* The desktop stays on Wayland, Ubuntu's default, and nothing forces GDM onto Xorg. Global shortcuts (`Super+E` for the file manager, `Print` and `Super+Shift+S` for Flameshot) are set through `dconf`, not `xbindkeys`, so `xbindkeys`, `xdotool` and `wmctrl` are no longer installed. Kazam and xrdp are gone too, replaced by GNOME's built-in screen recorder and GNOME Remote Desktop (see After the scripts). Workspaces switch with GNOME's own `Ctrl+Alt+Left/Right`, not the old `Ctrl+Super+Left/Right`. tmux copies through `wl-copy`, with `xclip` as the fallback outside Wayland
 
 ## Aliases that are added
 * `maxvol` : Will set your volume to 150%

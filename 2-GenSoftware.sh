@@ -61,7 +61,7 @@ OS_VERSION=$(get_os_lts_version)
 # Skip desktop environment tweaks in CI (no GUI)
 if ! is_ci; then
   if [[ $XDG_CURRENT_DESKTOP = *"GNOME"* ]]; then
-    execute sudo apt install gnome-tweaks gnome-shell-extensions -y
+    execute sudo apt install gnome-tweaks gnome-shell-extensions gnome-remote-desktop -y
   elif [[ $XDG_CURRENT_DESKTOP = *"MATE"* ]]; then
     execute sudo apt install mate-tweak -y
   fi
@@ -227,6 +227,21 @@ if uuid not in uuids:
     subprocess.run(["dconf", "write", key, "[" + ", ".join(f"'{u}'" for u in uuids) + "]"])
 PYINNER
     fi
+
+    # Remote desktop: GNOME Remote Desktop shares this Wayland session over RDP (port 3389,
+    # or the next free one). It refuses every client until credentials are set, and the
+    # password is yours to choose: grdctl rdp set-credentials <username> <password>
+    grd_dir="$HOME/.local/share/gnome-remote-desktop"
+    mkdir -p "$grd_dir"
+    if [[ ! -f "$grd_dir/tls.key" ]]; then
+      openssl req -new -newkey rsa:4096 -days 3650 -nodes -x509 -subj "/CN=$(hostname)" -keyout "$grd_dir/tls.key" -out "$grd_dir/tls.crt"
+      chmod 600 "$grd_dir/tls.key"
+    fi
+    grdctl rdp set-tls-cert "$grd_dir/tls.crt"
+    grdctl rdp set-tls-key "$grd_dir/tls.key"
+    grdctl rdp disable-view-only
+    grdctl rdp enable
+    systemctl --user enable --now gnome-remote-desktop.service
   fi
 
   # Disk management
@@ -237,9 +252,6 @@ PYINNER
   execute sudo add-apt-repository ppa:danielrichter2007/grub-customizer -y
   execute sudo apt update
   execute sudo apt install grub-customizer gimp -y
-
-  # Screen recorder
-  execute sudo apt install kazam -y
 
   # Media player and VPN, as snaps
   sudo snap install vlc

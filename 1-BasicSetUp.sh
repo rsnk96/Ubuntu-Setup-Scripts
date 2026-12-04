@@ -41,7 +41,6 @@ else
   execute sudo apt-get install fastfetch -y
 fi
 if ! is_ci; then
-  execute sudo apt-get install xrdp -y
   # Copying the tmux buffer to the clipboard uses wl-copy on Wayland and xclip/xsel on X11 or XWayland
   execute sudo apt-get install wl-clipboard xclip xsel -y
 fi
